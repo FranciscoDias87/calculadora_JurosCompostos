@@ -7,20 +7,23 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CompareArrows
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.filled.Calculate
-import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.CompareArrows
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.TableChart
@@ -28,6 +31,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.ThemeMode
 import com.example.domain.CompoundInterestEngine
 import com.example.ui.AppTab
 import com.example.ui.SimulatorViewModel
@@ -69,8 +75,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            SimulaJurosTheme {
-                SimulaJurosApp()
+            val vm: SimulatorViewModel = viewModel(
+                factory = SimulatorViewModel.factory(applicationContext)
+            )
+            val uiState by vm.uiState.collectAsStateWithLifecycle()
+            val darkTheme = when (uiState.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            SimulaJurosTheme(darkTheme = darkTheme) {
+                SimulaJurosApp(viewModel = vm)
             }
         }
     }
@@ -87,7 +102,6 @@ fun SimulaJurosApp(
     val coroutineScope = rememberCoroutineScope()
     val pinnedMessage = stringResource(R.string.scenario_pinned_toast)
 
-    // Handle back press on secondary tabs to return smoothly to Simulator
     BackHandler(enabled = uiState.selectedTab != AppTab.SIMULATOR) {
         viewModel.selectTab(AppTab.SIMULATOR)
     }
@@ -261,10 +275,38 @@ fun SimulaJurosApp(
             onDismissRequest = { viewModel.setInfoDialogVisible(false) },
             title = { Text(stringResource(R.string.info_dialog_title)) },
             text = {
-                Text(
-                    text = stringResource(R.string.info_dialog_body),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.theme_section_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = uiState.themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = { Text(mode.label) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("theme_chip_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(R.string.info_dialog_body),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = "Versão ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             },
             confirmButton = {
                 TextButton(
@@ -292,7 +334,7 @@ private fun TabIcon(tab: AppTab, selected: Boolean, pinnedCount: Int) {
     val icon = when (tab) {
         AppTab.SIMULATOR -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
         AppTab.SCHEDULE -> if (selected) Icons.Filled.TableChart else Icons.Outlined.TableChart
-        AppTab.COMPARE -> if (selected) Icons.Filled.CompareArrows else Icons.Outlined.CompareArrows
+        AppTab.COMPARE -> if (selected) Icons.AutoMirrored.Filled.CompareArrows else Icons.AutoMirrored.Outlined.CompareArrows
     }
 
     if (tab == AppTab.COMPARE && pinnedCount > 0) {

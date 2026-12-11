@@ -1,6 +1,14 @@
 package com.example.ui
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.data.DataStoreSimulatorStorage
+import com.example.data.InMemorySimulatorStorage
+import com.example.data.SimulatorStorage
+import com.example.data.StoredScenario
+import com.example.data.ThemeMode
 import com.example.domain.BrazilianFormatters
 import com.example.domain.CompoundInterestEngine
 import com.example.domain.SimulationInput
@@ -9,7 +17,9 @@ import com.example.domain.SimulationResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 enum class AppTab {
@@ -41,15 +51,55 @@ data class SimulatorUiState(
     val showAnnualMilestonesOnly: Boolean = false,
     val pinnedScenarios: List<PinnedScenario> = emptyList(),
     val selectedTab: AppTab = AppTab.SIMULATOR,
-    val showInfoDialog: Boolean = false
+    val showInfoDialog: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM
 )
 
-class SimulatorViewModel : ViewModel() {
+class SimulatorViewModel(
+    private val storage: SimulatorStorage = InMemorySimulatorStorage()
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SimulatorUiState())
     val uiState: StateFlow<SimulatorUiState> = _uiState.asStateFlow()
 
     private var nextScenarioId = 1L
+
+    init {
+        viewModelScope.launch {
+            val saved = storage.data.first()
+            val loadedPinned = saved.pinnedScenarios.map { stored ->
+                PinnedScenario(
+                    id = stored.id,
+                    label = stored.label,
+                    result = CompoundInterestEngine.simulate(stored.input)
+                )
+            }
+            nextScenarioId = (loadedPinned.maxOfOrNull { it.id } ?: 0L) + 1L
+
+            _uiState.update { current ->
+                val withThemeAndPinned = current.copy(
+                    themeMode = saved.themeMode,
+                    pinnedScenarios = loadedPinned
+                )
+                if (saved.initialCapitalText != null &&
+                    saved.monthlyContributionText != null &&
+                    saved.annualRateText != null &&
+                    saved.monthsText != null
+                ) {
+                    val restored = withThemeAndPinned.copy(
+                        initialCapitalText = saved.initialCapitalText,
+                        monthlyContributionText = saved.monthlyContributionText,
+                        annualRateText = saved.annualRateText,
+                        monthsText = saved.monthsText,
+                        selectedPresetId = null
+                    )
+                    recalculate(restored, persist = false)
+                } else {
+                    withThemeAndPinned
+                }
+            }
+        }
+    }
 
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab) }
@@ -57,6 +107,13 @@ class SimulatorViewModel : ViewModel() {
 
     fun setInfoDialogVisible(visible: Boolean) {
         _uiState.update { it.copy(showInfoDialog = visible) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        _uiState.update { it.copy(themeMode = mode) }
+        viewModelScope.launch {
+            storage.saveThemeMode(mode)
+        }
     }
 
     fun onInitialCapitalChanged(value: String) {
@@ -112,19 +169,26 @@ class SimulatorViewModel : ViewModel() {
     fun applyPreset(preset: SimulationPreset) {
         _uiState.update { state ->
             val input = preset.input
+            val capitalText = formatNumberForInput(input.initialCapital)
+            val contribText = formatNumberForInput(input.monthlyContribution)
+            val rateText = formatNumberForInput(input.annualRatePercent)
+            val monthsText = input.months.toString()
+
             val updated = state.copy(
-                initialCapitalText = formatNumberForInput(input.initialCapital),
-                monthlyContributionText = formatNumberForInput(input.monthlyContribution),
-                annualRateText = formatNumberForInput(input.annualRatePercent),
-                monthsText = input.months.toString(),
+                initialCapitalText = capitalText,
+                monthlyContributionText = contribText,
+                annualRateText = rateText,
+                monthsText = monthsText,
                 capitalError = null,
                 contributionError = null,
                 rateError = null,
                 monthsError = null,
                 selectedPresetId = preset.id,
-                inspectedMonthIndex = null
+                inspectedMonthIndex = null,
+                result = CompoundInterestEngine.simulate(input)
             )
-            updated.copy(result = CompoundInterestEngine.simulate(input))
+            persistInputsAsync(updated)
+            updated
         }
     }
 
@@ -148,7 +212,13 @@ class SimulatorViewModel : ViewModel() {
             if (alreadyExists && state.pinnedScenarios.isNotEmpty()) {
                 return@update state
             }
-            val label = "Cenário ${nextScenarioId}"
+            val durationShort = if (current.input.months >= 12 && current.input.months % 12 == 0) {
+                val anos = current.input.months / 12
+                "$anos ${if (anos == 1) "ano" else "anos"}"
+            } else {
+                "${current.input.months}m"
+            }
+            val label = "${BrazilianFormatters.percent2(current.input.annualRatePercent)} a.a. · $durationShort"
             val pinned = PinnedScenario(
                 id = nextScenarioId++,
                 label = label,
@@ -156,6 +226,7 @@ class SimulatorViewModel : ViewModel() {
             )
             added = true
             val list = (state.pinnedScenarios + pinned).takeLast(4)
+            persistPinnedAsync(list)
             state.copy(pinnedScenarios = list)
         }
         return added
@@ -164,7 +235,7 @@ class SimulatorViewModel : ViewModel() {
     fun loadPinnedScenario(scenario: PinnedScenario) {
         val input = scenario.result.input
         _uiState.update { state ->
-            state.copy(
+            val updated = state.copy(
                 initialCapitalText = formatNumberForInput(input.initialCapital),
                 monthlyContributionText = formatNumberForInput(input.monthlyContribution),
                 annualRateText = formatNumberForInput(input.annualRatePercent),
@@ -178,20 +249,27 @@ class SimulatorViewModel : ViewModel() {
                 result = scenario.result,
                 selectedTab = AppTab.SIMULATOR
             )
+            persistInputsAsync(updated)
+            updated
         }
     }
 
     fun removePinnedScenario(id: Long) {
         _uiState.update { state ->
-            state.copy(pinnedScenarios = state.pinnedScenarios.filterNot { it.id == id })
+            val updated = state.pinnedScenarios.filterNot { it.id == id }
+            persistPinnedAsync(updated)
+            state.copy(pinnedScenarios = updated)
         }
     }
 
     fun clearPinnedScenarios() {
-        _uiState.update { it.copy(pinnedScenarios = emptyList()) }
+        _uiState.update { state ->
+            persistPinnedAsync(emptyList())
+            state.copy(pinnedScenarios = emptyList())
+        }
     }
 
-    private fun recalculate(state: SimulatorUiState): SimulatorUiState {
+    private fun recalculate(state: SimulatorUiState, persist: Boolean = true): SimulatorUiState {
         val capital = BrazilianFormatters.parseDecimalInput(state.initialCapitalText)
         val contribution = BrazilianFormatters.parseDecimalInput(state.monthlyContributionText)
         val annualRate = BrazilianFormatters.parseDecimalInput(state.annualRateText)
@@ -224,6 +302,10 @@ class SimulatorViewModel : ViewModel() {
             state.result
         }
 
+        if (allValid && persist) {
+            persistInputsAsync(state)
+        }
+
         val clampedInspect = state.inspectedMonthIndex?.let { idx ->
             if (idx in newResult.rows.indices) idx else null
         }
@@ -238,11 +320,48 @@ class SimulatorViewModel : ViewModel() {
         )
     }
 
+    private fun persistInputsAsync(state: SimulatorUiState) {
+        viewModelScope.launch {
+            storage.saveLastInputs(
+                initialCapitalText = state.initialCapitalText,
+                monthlyContributionText = state.monthlyContributionText,
+                annualRateText = state.annualRateText,
+                monthsText = state.monthsText
+            )
+        }
+    }
+
+    private fun persistPinnedAsync(scenarios: List<PinnedScenario>) {
+        viewModelScope.launch {
+            storage.savePinnedScenarios(
+                scenarios.map {
+                    StoredScenario(
+                        id = it.id,
+                        label = it.label,
+                        input = it.result.input
+                    )
+                }
+            )
+        }
+    }
+
     private fun formatNumberForInput(value: Double): String {
         return if (value % 1.0 == 0.0) {
             value.toLong().toString()
         } else {
             String.format(Locale.US, "%.2f", value).replace('.', ',')
         }
+    }
+
+    companion object {
+        fun factory(context: Context): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return SimulatorViewModel(
+                        storage = DataStoreSimulatorStorage(context.applicationContext)
+                    ) as T
+                }
+            }
     }
 }
