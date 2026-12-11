@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -58,10 +59,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.ThemeMode
-import com.example.domain.CompoundInterestEngine
+import com.simulajuros.shared.CompoundInterestEngine
+import com.simulajuros.shared.SimulationResult
 import com.example.ui.AppTab
 import com.example.ui.SimulatorViewModel
 import com.example.ui.screens.CompareScreen
@@ -69,6 +72,7 @@ import com.example.ui.screens.ScheduleScreen
 import com.example.ui.screens.SimulatorScreen
 import com.example.ui.theme.SimulaJurosTheme
 import kotlinx.coroutines.launch
+import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -125,10 +129,10 @@ fun SimulaJurosApp(
     }
 
     val onShareCsv = {
-        sharePlainText(
+        shareCsvFile(
             context = context,
             title = context.getString(R.string.export_csv),
-            content = CompoundInterestEngine.formatCsv(uiState.result)
+            result = uiState.result
         )
     }
 
@@ -239,11 +243,13 @@ fun SimulaJurosApp(
                         onSelectInvestmentType = viewModel::selectInvestmentType,
                         onCdiMultiplierChange = viewModel::onCdiMultiplierChanged,
                         onIpcaSpreadChange = viewModel::onIpcaSpreadChanged,
+                        onCustodyFeeChange = viewModel::onCustodyFeeChanged,
                         onSelectPeriodMode = viewModel::selectPeriodInputMode,
                         onStartDateChange = viewModel::onStartDateChanged,
                         onEndDateChange = viewModel::onEndDateChanged,
                         onInitialCapitalChange = viewModel::onInitialCapitalChanged,
                         onMonthlyContributionChange = viewModel::onMonthlyContributionChanged,
+                        onApplyGoalTarget = viewModel::applyGoalTarget,
                         onAnnualRateChange = viewModel::onAnnualRateChanged,
                         onMonthsChange = viewModel::onMonthsChanged,
                         onQuickMonthsSelect = viewModel::selectMonthsQuick,
@@ -363,6 +369,30 @@ private fun sharePlainText(context: Context, title: String, content: String) {
         putExtra(Intent.EXTRA_SUBJECT, title)
         putExtra(Intent.EXTRA_TEXT, content)
     }
-    val chooser = Intent.createChooser(sendIntent, title)
-    context.startActivity(chooser)
+    context.startActivity(Intent.createChooser(sendIntent, title))
+}
+
+private fun shareCsvFile(context: Context, title: String, result: SimulationResult) {
+    val csv = CompoundInterestEngine.formatCsv(result)
+    try {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(exportDir, "simulacao_${result.input.months}m.csv")
+        // UTF-8 BOM helps Excel on mobile/desktop recognize Portuguese accents cleanly
+        file.writeText("\uFEFF$csv", Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newUri(context.contentResolver, title, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, title))
+    } catch (_: Exception) {
+        sharePlainText(context, title, csv)
+    }
 }

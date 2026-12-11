@@ -38,9 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.BrazilianFormatters
-import com.example.domain.MonthlyBreakdown
-import com.example.domain.SimulationResult
+import com.simulajuros.shared.BrazilianFormatters
+import com.simulajuros.shared.MonthlyBreakdown
+import com.simulajuros.shared.SimulationResult
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
 

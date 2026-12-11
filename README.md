@@ -2,27 +2,28 @@
 
 ![Simula Juros](store_assets/feature_graphic_1024x500.png)
 
-Aplicativo Android para simular o crescimento de investimentos com **juros compostos** e aportes mensais.
+Aplicativo Android para simular o crescimento de investimentos com **juros compostos**, aportes mensais, modalidades reais do mercado brasileiro e taxas oficiais consultadas diretamente no **Banco Central do Brasil (SGS)**.
 
-O projeto foi desenvolvido em Kotlin com Jetpack Compose e permite comparar cenários, acompanhar a evolução mês a mês e exportar os resultados.
+O projeto foi desenvolvido em Kotlin com Jetpack Compose e permite comparar cenários lado a lado (com gráfico comparativo), acompanhar a evolução mês a mês, calcular aportes para metas e exportar relatórios em texto ou arquivo `.csv`.
 
 ## Funcionalidades
 
-- Simulação com capital inicial, aporte mensal, taxa anual e prazo em meses
-- Conversão da taxa anual para a taxa mensal equivalente
-- Gráfico interativo da evolução do patrimônio
-- Cronograma completo mês a mês
-- Filtro para visualizar somente marcos anuais
-- Comparação de até quatro cenários salvos
-- Exportação de resumo em texto e da tabela em CSV
-- Temas claro, escuro e automático
-- Persistência local com Jetpack DataStore
-- Interface responsiva para celulares e tablets
-- Operação 100% offline
+- Integração direta com a API pública do Banco Central (`api.bcb.gov.br`): **Selic Meta (432)**, **CDI anualizado (4389)**, **Poupança (195)** e **IPCA 12 meses (433)**, com cache local offline
+- Modalidades pré-configuradas: **CDB (% CDI)**, **LCI / LCA (isento de IR)**, **Tesouro Selic**, **Poupança**, **Tesouro IPCA+** e **Taxa Manual**
+- Seleção de período por **Mês/Ano inicial e final** ou por **quantidade de meses**
+- Conversão exata da taxa anual para a taxa mensal equivalente `(1 + taxa_anual)^(1/12) - 1`
+- Estimativa de **IR regressivo por aporte**, taxa opcional de custódia/administração e ganho real acima do IPCA
+- Calculadora reversa de **aporte mensal necessário para meta**
+- Gráfico interativo da evolução patrimonial com suporte a leitor de tela (TalkBack)
+- Cronograma completo mês a mês com filtro para marcos anuais
+- Comparação de até quatro cenários salvos com gráfico de curvas sobrepostas
+- Exportação de resumo em texto e arquivo `.csv` real via `FileProvider`
+- Temas claro, escuro e automático persistidos com Jetpack DataStore
+- Interface responsiva para celulares e tablets (`NavigationBar` / `NavigationRail`)
 
 ## Como funciona
 
-A taxa mensal equivalente é calculada a partir da taxa anual informada:
+A taxa mensal equivalente é calculada a partir da taxa anual efetiva:
 
 ```text
 taxa_mensal = (1 + taxa_anual)^(1/12) - 1
@@ -35,17 +36,18 @@ juros_mensais = saldo * taxa_mensal
 saldo = saldo + juros_mensais + aporte_mensal
 ```
 
-Os resultados são calculados localmente no dispositivo e têm caráter educacional.
+Os cálculos e estimativas de IR regressivo por aporte ocorrem localmente no dispositivo e têm caráter educacional.
 
 ## Tecnologias
 
-- Kotlin
-- Jetpack Compose
-- Material 3
+- Kotlin Multiplatform (`:shared`) para regra financeira, validação, formatação pt-BR e parser da API do Banco Central (Android JVM + iOS XCFramework)
+- Kotlin & Coroutines (`supervisorScope` para resiliência da API)
+- Jetpack Compose & Material 3
+- Retrofit, OkHttp e Moshi (adapters gerados via KSP, sem reflection)
 - AndroidX Lifecycle e ViewModel
-- Jetpack DataStore Preferences
-- Kotlin Coroutines
-- JUnit e Robolectric
+- Jetpack DataStore Preferences & FileProvider
+- JUnit, `kotlin.test` e Robolectric
+- GitHub Actions CI/CD com Testes, Android Lint, Detekt, verificação R8/assinatura e XCFramework iOS
 
 ## Requisitos
 
@@ -75,32 +77,34 @@ O APK será gerado em:
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Testes
+## Testes e Qualidade
 
-Execute os testes unitários com:
+Execute os testes do núcleo compartilhado KMP e os testes Android/Robolectric com:
 
 ```bash
-./gradlew test
+./gradlew :shared:jvmTest :app:testDebugUnitTest :app:lintDebug
 ```
-
-Os testes cobrem o cálculo de juros compostos, a taxa mensal equivalente, o tratamento da taxa zero e a leitura de valores no formato brasileiro.
 
 ## Estrutura
 
 ```text
-app/src/main/java/com/example/
-├── data/       # Persistência com DataStore
-├── domain/     # Motor de cálculo e formatadores
-├── ui/
-│   ├── components/ # Gráfico e componentes visuais
-│   ├── screens/    # Simulador, cronograma e comparação
-│   └── theme/      # Tema Material 3
-└── MainActivity.kt
+├── shared/src/
+│   ├── commonMain/kotlin/com/simulajuros/shared/  # Motor financeiro, modelos, validador, formatadores e parser BCB
+│   ├── jvmMain/                                   # Provedor de data JVM/Android
+│   ├── iosMain/                                   # Provedor de data Apple (NSCalendar) para SwiftUI
+│   └── commonTest/                                # Testes multiplataforma
+├── app/src/main/java/com/example/
+│   ├── data/       # API SGS do Banco Central (Retrofit/Moshi) e persistência DataStore
+│   ├── domain/     # Caso de uso de sincronização BCB
+│   ├── ui/         # Simulador, cronograma, comparação, gráficos e tema Material 3
+│   └── MainActivity.kt
+├── config/detekt/detekt.yml
+└── .github/workflows/android-ci.yml
 ```
 
-## Build de produção
+## Build de produção e CI/CD
 
-A configuração de release já utiliza minificação e remoção de recursos não utilizados:
+A configuração de release utiliza minificação R8 e remoção de recursos não utilizados:
 
 ```bash
 ./gradlew :app:bundleRelease
@@ -112,12 +116,12 @@ O Android App Bundle será gerado em:
 app/build/outputs/bundle/release/app-release.aab
 ```
 
-A assinatura exige as variáveis `KEYSTORE_PATH`, `STORE_PASSWORD` e `KEY_PASSWORD`. Consulte `app/build.gradle.kts` para a configuração completa.
+A assinatura exige as variáveis `KEYSTORE_PATH`, `STORE_PASSWORD` e `KEY_PASSWORD` (no GitHub Actions, configure os secrets `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD` e `UPLOAD_KEY_PASSWORD`). Para gerar o `SimulaJurosShared.xcframework` para iOS/SwiftUI em macOS, consulte `shared/README.md`.
 
 ## Privacidade
 
-O aplicativo não envia dados pessoais para servidores. As entradas da simulação, cenários fixados e preferências de tema são armazenados localmente no dispositivo.
+O aplicativo consulta apenas séries econômicas públicas da API do Banco Central do Brasil (`api.bcb.gov.br`), sem enviar dados pessoais ou financeiros para servidores. As entradas da simulação, cenários fixados, cache das taxas e preferências de tema são armazenados localmente no dispositivo.
 
 ## Aviso
 
-Este projeto é uma ferramenta matemática e educacional. Os resultados não consideram impostos, inflação, custos, volatilidade ou outras condições reais e não constituem recomendação de investimento.
+Este projeto é uma ferramenta matemática e educacional. Os resultados e estimativas de IR não constituem recomendação de investimento.

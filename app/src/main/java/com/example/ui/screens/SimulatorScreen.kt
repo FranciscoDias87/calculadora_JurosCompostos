@@ -34,10 +34,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.CompoundInterestEngine
-import com.example.domain.InvestmentType
-import com.example.domain.SimulationPreset
-import com.example.domain.YearMonthValue
+import com.simulajuros.shared.CompoundInterestEngine
+import com.simulajuros.shared.InvestmentType
+import com.simulajuros.shared.SimulationPreset
+import com.simulajuros.shared.YearMonthValue
 import com.example.ui.PeriodInputMode
 import com.example.ui.SimulatorUiState
 import com.example.ui.components.BcbRatesCard
@@ -52,11 +52,13 @@ fun SimulatorScreen(
     onSelectInvestmentType: (InvestmentType) -> Unit,
     onCdiMultiplierChange: (String) -> Unit,
     onIpcaSpreadChange: (String) -> Unit,
+    onCustodyFeeChange: (String) -> Unit,
     onSelectPeriodMode: (PeriodInputMode) -> Unit,
     onStartDateChange: (YearMonthValue) -> Unit,
     onEndDateChange: (YearMonthValue) -> Unit,
     onInitialCapitalChange: (String) -> Unit,
     onMonthlyContributionChange: (String) -> Unit,
+    onApplyGoalTarget: (Double) -> Unit,
     onAnnualRateChange: (String) -> Unit,
     onMonthsChange: (String) -> Unit,
     onQuickMonthsSelect: (Int) -> Unit,
@@ -96,11 +98,13 @@ fun SimulatorScreen(
                         onSelectInvestmentType = onSelectInvestmentType,
                         onCdiMultiplierChange = onCdiMultiplierChange,
                         onIpcaSpreadChange = onIpcaSpreadChange,
+                        onCustodyFeeChange = onCustodyFeeChange,
                         onSelectPeriodMode = onSelectPeriodMode,
                         onStartDateChange = onStartDateChange,
                         onEndDateChange = onEndDateChange,
                         onInitialCapitalChange = onInitialCapitalChange,
                         onMonthlyContributionChange = onMonthlyContributionChange,
+                        onApplyGoalTarget = onApplyGoalTarget,
                         onAnnualRateChange = onAnnualRateChange,
                         onMonthsChange = onMonthsChange,
                         onQuickMonthsSelect = onQuickMonthsSelect,
@@ -118,7 +122,10 @@ fun SimulatorScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    HeroSummaryCard(result = uiState.result)
+                    HeroSummaryCard(
+                        result = uiState.result,
+                        hasValidationError = uiState.hasAnyValidationError
+                    )
                     CompoundGrowthChart(
                         result = uiState.result,
                         inspectedIndex = uiState.inspectedMonthIndex,
@@ -146,7 +153,10 @@ fun SimulatorScreen(
                         onRefresh = onRefreshBcb
                     )
 
-                    HeroSummaryCard(result = uiState.result)
+                    HeroSummaryCard(
+                        result = uiState.result,
+                        hasValidationError = uiState.hasAnyValidationError
+                    )
 
                     PresetSection(
                         selectedPresetId = uiState.selectedPresetId,
@@ -158,11 +168,13 @@ fun SimulatorScreen(
                         onSelectInvestmentType = onSelectInvestmentType,
                         onCdiMultiplierChange = onCdiMultiplierChange,
                         onIpcaSpreadChange = onIpcaSpreadChange,
+                        onCustodyFeeChange = onCustodyFeeChange,
                         onSelectPeriodMode = onSelectPeriodMode,
                         onStartDateChange = onStartDateChange,
                         onEndDateChange = onEndDateChange,
                         onInitialCapitalChange = onInitialCapitalChange,
                         onMonthlyContributionChange = onMonthlyContributionChange,
+                        onApplyGoalTarget = onApplyGoalTarget,
                         onAnnualRateChange = onAnnualRateChange,
                         onMonthsChange = onMonthsChange,
                         onQuickMonthsSelect = onQuickMonthsSelect,

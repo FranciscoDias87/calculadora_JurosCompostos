@@ -45,7 +45,7 @@
     <string name="compare_clear_all">Limpar</string>
 
     <string name="info_dialog_title">Sobre o Simula Juros</string>
-    <string name="info_dialog_body">Este aplicativo utiliza a conversão exata de taxa anual para mensal equivalente: (1 + i_anual)^(1/12) - 1, com capitalização mensal composta.\n\nBanco Central (SGS): As taxas de referência (Selic Meta, CDI anualizado, IPCA 12m e Poupança) são consultadas somente para leitura na API pública oficial do Banco Central do Brasil (api.bcb.gov.br).\n\nPrivacidade: Todos os cálculos e cenários salvos permanecem exclusivamente no seu dispositivo. Nenhum dado pessoal ou financeiro é coletado, transmitido ou compartilhado.\n\nAviso: Os resultados e estimativas de IR têm caráter exclusivamente educativo e matemático, não constituindo recomendação de investimento.</string>
+    <string name="info_dialog_body">Este aplicativo utiliza a conversão exata de taxa anual para mensal equivalente: (1 + i_anual)^(1/12) - 1, com capitalização mensal composta, taxa de custódia opcional e IR regressivo calculado por aporte.\n\nBanco Central (SGS): As taxas de referência (Selic Meta, CDI anualizado, IPCA 12m e Poupança) são consultadas somente para leitura na API pública oficial do Banco Central do Brasil (api.bcb.gov.br).\n\nPrivacidade: Todos os cálculos e cenários salvos permanecem exclusivamente no seu dispositivo. Nenhum dado pessoal ou financeiro é coletado, transmitido ou compartilhado.\n\nAviso: Os resultados, renda passiva estimada e IR têm caráter exclusivamente educativo e matemático, não constituindo recomendação de investimento.</string>
     <string name="theme_section_title">Aparência do aplicativo</string>
     <string name="dialog_close">Fechar</string>
 

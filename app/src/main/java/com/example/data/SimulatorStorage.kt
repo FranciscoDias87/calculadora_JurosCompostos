@@ -6,9 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.domain.InvestmentType
-import com.example.domain.SimulationInput
-import com.example.domain.YearMonthValue
+import com.simulajuros.shared.BcbRatesSnapshot
+import com.simulajuros.shared.InvestmentType
+import com.simulajuros.shared.SimulationInput
+import com.simulajuros.shared.YearMonthValue
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +35,7 @@ data class PersistedSimulatorData(
     val monthlyContributionText: String? = null,
     val annualRateText: String? = null,
     val monthsText: String? = null,
+    val custodyFeeText: String = "0",
     val startYear: Int? = null,
     val startMonth: Int? = null,
     val investmentType: InvestmentType = InvestmentType.CDB_CDI,
@@ -51,6 +53,7 @@ interface SimulatorStorage {
         monthlyContributionText: String,
         annualRateText: String,
         monthsText: String,
+        custodyFeeText: String,
         startDate: YearMonthValue,
         investmentType: InvestmentType,
         cdiMultiplierText: String,
@@ -73,6 +76,7 @@ class InMemorySimulatorStorage : SimulatorStorage {
         monthlyContributionText: String,
         annualRateText: String,
         monthsText: String,
+        custodyFeeText: String,
         startDate: YearMonthValue,
         investmentType: InvestmentType,
         cdiMultiplierText: String,
@@ -83,6 +87,7 @@ class InMemorySimulatorStorage : SimulatorStorage {
             monthlyContributionText = monthlyContributionText,
             annualRateText = annualRateText,
             monthsText = monthsText,
+            custodyFeeText = custodyFeeText,
             startYear = startDate.year,
             startMonth = startDate.month,
             investmentType = investmentType,
@@ -112,6 +117,7 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
         val CONTRIBUTION = stringPreferencesKey("last_contribution")
         val ANNUAL_RATE = stringPreferencesKey("last_annual_rate")
         val MONTHS = stringPreferencesKey("last_months")
+        val CUSTODY_FEE = stringPreferencesKey("last_custody_fee")
         val START_YEAR = stringPreferencesKey("last_start_year")
         val START_MONTH = stringPreferencesKey("last_start_month")
         val INVESTMENT_TYPE = stringPreferencesKey("last_investment_type")
@@ -136,6 +142,7 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
             monthlyContributionText = prefs[Keys.CONTRIBUTION],
             annualRateText = prefs[Keys.ANNUAL_RATE],
             monthsText = prefs[Keys.MONTHS],
+            custodyFeeText = prefs[Keys.CUSTODY_FEE] ?: "0",
             startYear = prefs[Keys.START_YEAR]?.toIntOrNull(),
             startMonth = prefs[Keys.START_MONTH]?.toIntOrNull(),
             investmentType = type,
@@ -157,6 +164,7 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
         monthlyContributionText: String,
         annualRateText: String,
         monthsText: String,
+        custodyFeeText: String,
         startDate: YearMonthValue,
         investmentType: InvestmentType,
         cdiMultiplierText: String,
@@ -167,6 +175,7 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
             prefs[Keys.CONTRIBUTION] = monthlyContributionText
             prefs[Keys.ANNUAL_RATE] = annualRateText
             prefs[Keys.MONTHS] = monthsText
+            prefs[Keys.CUSTODY_FEE] = custodyFeeText
             prefs[Keys.START_YEAR] = startDate.year.toString()
             prefs[Keys.START_MONTH] = startDate.month.toString()
             prefs[Keys.INVESTMENT_TYPE] = investmentType.name
@@ -184,10 +193,14 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
     override suspend fun saveBcbRatesCache(snapshot: BcbRatesSnapshot) {
         context.simulaJurosDataStore.edit { prefs ->
             val obj = JSONObject().apply {
-                put("selicAnnual", snapshot.selicAnnual)
-                put("cdiAnnual", snapshot.cdiAnnual)
-                put("poupancaMonthly", snapshot.poupancaMonthly)
-                put("ipca12mAnnual", snapshot.ipca12mAnnual)
+                put("selicAnnual", snapshot.selicAnnual ?: JSONObject.NULL)
+                put("cdiAnnual", snapshot.cdiAnnual ?: JSONObject.NULL)
+                put("poupancaMonthly", snapshot.poupancaMonthly ?: JSONObject.NULL)
+                put("ipca12mAnnual", snapshot.ipca12mAnnual ?: JSONObject.NULL)
+                put("selicDate", snapshot.selicDate)
+                put("cdiDate", snapshot.cdiDate)
+                put("poupancaDate", snapshot.poupancaDate)
+                put("ipcaDate", snapshot.ipcaDate)
                 put("referenceDate", snapshot.referenceDate)
                 put("fetchedAtMillis", snapshot.fetchedAtMillis)
             }
@@ -199,12 +212,19 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
         if (raw.isNullOrBlank()) return null
         return try {
             val obj = JSONObject(raw)
+            fun optNullableDouble(key: String): Double? {
+                return if (!obj.has(key) || obj.isNull(key)) null else obj.getDouble(key)
+            }
             BcbRatesSnapshot(
-                selicAnnual = obj.getDouble("selicAnnual"),
-                cdiAnnual = obj.getDouble("cdiAnnual"),
-                poupancaMonthly = obj.getDouble("poupancaMonthly"),
-                ipca12mAnnual = obj.getDouble("ipca12mAnnual"),
-                referenceDate = obj.getString("referenceDate"),
+                selicAnnual = optNullableDouble("selicAnnual"),
+                cdiAnnual = optNullableDouble("cdiAnnual"),
+                poupancaMonthly = optNullableDouble("poupancaMonthly"),
+                ipca12mAnnual = optNullableDouble("ipca12mAnnual"),
+                selicDate = obj.optString("selicDate", ""),
+                cdiDate = obj.optString("cdiDate", ""),
+                poupancaDate = obj.optString("poupancaDate", ""),
+                ipcaDate = obj.optString("ipcaDate", ""),
+                referenceDate = obj.optString("referenceDate", ""),
                 fetchedAtMillis = obj.getLong("fetchedAtMillis"),
                 isFromCache = true
             )
@@ -228,6 +248,7 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
                 put("investmentType", item.input.investmentType.name)
                 put("cdiMultiplierPercent", item.input.cdiMultiplierPercent)
                 put("ipcaRealSpreadPercent", item.input.ipcaRealSpreadPercent)
+                put("custodyFeeAnnualPercent", item.input.custodyFeeAnnualPercent)
             }
             array.put(obj)
         }
@@ -259,7 +280,8 @@ class DataStoreSimulatorStorage(private val context: Context) : SimulatorStorage
                                 startDate = YearMonthValue(startYear, startMonth),
                                 investmentType = type,
                                 cdiMultiplierPercent = obj.optDouble("cdiMultiplierPercent", 100.0),
-                                ipcaRealSpreadPercent = obj.optDouble("ipcaRealSpreadPercent", 6.0)
+                                ipcaRealSpreadPercent = obj.optDouble("ipcaRealSpreadPercent", 6.0),
+                                custodyFeeAnnualPercent = obj.optDouble("custodyFeeAnnualPercent", 0.0)
                             )
                         )
                     )

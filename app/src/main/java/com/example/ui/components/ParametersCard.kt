@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Percent
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Add
@@ -29,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,9 +47,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.BrazilianFormatters
-import com.example.domain.InvestmentType
-import com.example.domain.YearMonthValue
+import com.simulajuros.shared.BrazilianFormatters
+import com.simulajuros.shared.InvestmentType
+import com.simulajuros.shared.YearMonthValue
 import com.example.ui.PeriodInputMode
 import com.example.ui.SimulatorUiState
 import com.example.ui.theme.JetBrainsMono
@@ -58,11 +60,13 @@ fun ParametersCard(
     onSelectInvestmentType: (InvestmentType) -> Unit,
     onCdiMultiplierChange: (String) -> Unit,
     onIpcaSpreadChange: (String) -> Unit,
+    onCustodyFeeChange: (String) -> Unit,
     onSelectPeriodMode: (PeriodInputMode) -> Unit,
     onStartDateChange: (YearMonthValue) -> Unit,
     onEndDateChange: (YearMonthValue) -> Unit,
     onInitialCapitalChange: (String) -> Unit,
     onMonthlyContributionChange: (String) -> Unit,
+    onApplyGoalTarget: (Double) -> Unit,
     onAnnualRateChange: (String) -> Unit,
     onMonthsChange: (String) -> Unit,
     onQuickMonthsSelect: (Int) -> Unit,
@@ -74,6 +78,7 @@ fun ParametersCard(
 
     var showStartPicker by remember { mutableStateOf(false) }
     var showEndPicker by remember { mutableStateOf(false) }
+    var showGoalDialog by remember { mutableStateOf(false) }
 
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -122,6 +127,7 @@ fun ParametersCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            val parsedCapitalPreview = BrazilianFormatters.parseDecimalInput(uiState.initialCapitalText)
             OutlinedTextField(
                 value = uiState.initialCapitalText,
                 onValueChange = onInitialCapitalChange,
@@ -134,7 +140,13 @@ fun ParametersCard(
                 },
                 prefix = { Text("R$ ", fontFamily = JetBrainsMono) },
                 isError = uiState.capitalError != null,
-                supportingText = uiState.capitalError?.let { { Text(it) } },
+                supportingText = {
+                    val text = uiState.capitalError
+                        ?: parsedCapitalPreview?.takeIf { it >= 0.0 }?.let {
+                            "= ${BrazilianFormatters.currency(it)}"
+                        }
+                    if (text != null) Text(text)
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Decimal,
@@ -146,29 +158,61 @@ fun ParametersCard(
                     .testTag("input_initial_capital")
             )
 
-            OutlinedTextField(
-                value = uiState.monthlyContributionText,
-                onValueChange = onMonthlyContributionChange,
-                label = { Text(stringResource(R.string.input_monthly_contribution)) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Outlined.AddCircleOutline,
-                        contentDescription = null
-                    )
-                },
-                prefix = { Text("R$ ", fontFamily = JetBrainsMono) },
-                isError = uiState.contributionError != null,
-                supportingText = uiState.contributionError?.let { { Text(it) } },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Decimal,
-                    imeAction = ImeAction.Next
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("input_monthly_contribution")
-            )
+            val parsedContributionPreview = BrazilianFormatters.parseDecimalInput(uiState.monthlyContributionText)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                OutlinedTextField(
+                    value = uiState.monthlyContributionText,
+                    onValueChange = onMonthlyContributionChange,
+                    label = { Text(stringResource(R.string.input_monthly_contribution)) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.AddCircleOutline,
+                            contentDescription = null
+                        )
+                    },
+                    prefix = { Text("R$ ", fontFamily = JetBrainsMono) },
+                    isError = uiState.contributionError != null,
+                    supportingText = {
+                        val text = uiState.contributionError
+                            ?: parsedContributionPreview?.takeIf { it >= 0.0 }?.let {
+                                "= ${BrazilianFormatters.currency(it)}/mês"
+                            }
+                        if (text != null) Text(text)
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("input_monthly_contribution")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            showGoalDialog = true
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("open_goal_solver_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Flag,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Calcular aporte para meta")
+                    }
+                }
+            }
 
             // Rate Section (contextual to selected InvestmentType)
             when (uiState.investmentType) {
@@ -376,6 +420,31 @@ fun ParametersCard(
                 }
             }
 
+            // Optional Custody / Admin Fee
+            OutlinedTextField(
+                value = uiState.custodyFeeText,
+                onValueChange = onCustodyFeeChange,
+                label = { Text("Taxa de custódia / admin (opcional)") },
+                suffix = { Text("% a.a.", fontFamily = JetBrainsMono) },
+                isError = uiState.custodyFeeError != null,
+                supportingText = {
+                    Text(
+                        uiState.custodyFeeError
+                            ?: "Ex.: 0,20% a.a. B3 para Tesouro Direto (0% para isentos/CDB)"
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("input_custody_fee")
+            )
+
             // Period Mode Switcher: Mês/Ano Inicial e Final vs Total em Meses
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -521,6 +590,18 @@ fun ParametersCard(
                 showEndPicker = false
                 onEndDateChange(picked)
             }
+        )
+    }
+
+    if (showGoalDialog) {
+        GoalSolverDialog(
+            initialCapital = uiState.result.input.initialCapital,
+            annualRatePercent = uiState.result.input.annualRatePercent,
+            months = uiState.result.input.months,
+            custodyFeeAnnualPercent = uiState.result.input.custodyFeeAnnualPercent,
+            referenceIpcaAnnual = uiState.activeBcbRates?.ipca12mAnnual,
+            onDismiss = { showGoalDialog = false },
+            onApplyContribution = onApplyGoalTarget
         )
     }
 }

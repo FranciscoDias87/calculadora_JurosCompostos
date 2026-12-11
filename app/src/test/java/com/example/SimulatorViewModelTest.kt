@@ -1,12 +1,13 @@
 package com.example
 
 import com.example.data.BcbRatesRepository
-import com.example.data.BcbRatesSnapshot
 import com.example.data.InMemorySimulatorStorage
 import com.example.data.ThemeMode
-import com.example.domain.CompoundInterestEngine
-import com.example.domain.InvestmentType
-import com.example.domain.YearMonthValue
+import com.simulajuros.shared.BcbRatesSnapshot
+import com.simulajuros.shared.CompoundInterestEngine
+import com.simulajuros.shared.InvestmentType
+import com.simulajuros.shared.SimulationFormValidator
+import com.simulajuros.shared.YearMonthValue
 import com.example.ui.AppTab
 import com.example.ui.BcbRatesStatus
 import com.example.ui.SimulatorViewModel
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,16 +28,18 @@ import org.junit.Before
 import org.junit.Test
 
 private class FakeBcbRepository(
-    private val snapshot: BcbRatesSnapshot = BcbRatesSnapshot(
-        selicAnnual = 14.25,
-        cdiAnnual = 14.15,
-        poupancaMonthly = 0.65,
-        ipca12mAnnual = 4.6,
-        referenceDate = "11/12/2026",
-        fetchedAtMillis = 100L
+    private val result: Result<BcbRatesSnapshot> = Result.success(
+        BcbRatesSnapshot(
+            selicAnnual = 14.25,
+            cdiAnnual = 14.15,
+            poupancaMonthly = 0.65,
+            ipca12mAnnual = 4.6,
+            referenceDate = "11/12/2026",
+            fetchedAtMillis = 100L
+        )
     )
 ) : BcbRatesRepository {
-    override suspend fun fetchLatestRates(): Result<BcbRatesSnapshot> = Result.success(snapshot)
+    override suspend fun fetchLatestRates(): Result<BcbRatesSnapshot> = result
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,6 +66,7 @@ class SimulatorViewModelTest {
         )
 
         assertTrue(vm.uiState.value.bcbRatesStatus is BcbRatesStatus.Ready)
+        assertFalse(vm.uiState.value.result.isEstimatedRateFallback)
         assertEquals(14.15, vm.uiState.value.result.input.annualRatePercent, 1e-6)
 
         vm.selectInvestmentType(InvestmentType.TESOURO_SELIC)
@@ -71,6 +76,32 @@ class SimulatorViewModelTest {
         vm.onCdiMultiplierChanged("90")
         assertEquals(14.15 * 0.90, vm.uiState.value.result.input.annualRatePercent, 1e-6)
         assertEquals(0.0, vm.uiState.value.result.incomeTaxRatePercent, 1e-6)
+    }
+
+    @Test
+    fun `marks result as fallback when BCB fails without cache`() {
+        val vm = SimulatorViewModel(
+            storage = InMemorySimulatorStorage(),
+            bcbRepository = FakeBcbRepository(Result.failure(RuntimeException("Offline"))),
+            autoFetchBcbOnInit = true
+        )
+
+        assertTrue(vm.uiState.value.bcbRatesStatus is BcbRatesStatus.Error)
+        assertTrue(vm.uiState.value.result.isEstimatedRateFallback)
+
+        vm.selectInvestmentType(InvestmentType.PERSONALIZADO)
+        assertFalse(vm.uiState.value.result.isEstimatedRateFallback)
+    }
+
+    @Test
+    fun `goal solver updates monthly contribution to reach target`() {
+        val vm = SimulatorViewModel(
+            storage = InMemorySimulatorStorage(),
+            bcbRepository = FakeBcbRepository(),
+            autoFetchBcbOnInit = true
+        )
+        vm.applyGoalTarget(100_000.0)
+        assertEquals(100_000.0, vm.uiState.value.result.finalAmount, 50.0)
     }
 
     @Test
@@ -88,9 +119,9 @@ class SimulatorViewModelTest {
         assertEquals(30, vm.uiState.value.result.input.months)
         assertEquals("30", vm.uiState.value.monthsText)
 
-        // End before start sets validation error
         vm.onEndDateChanged(YearMonthValue(2026, 6))
         assertNotNull(vm.uiState.value.dateRangeError)
+        assertTrue(vm.uiState.value.hasAnyValidationError)
     }
 
     @Test
@@ -108,8 +139,42 @@ class SimulatorViewModelTest {
         assertEquals("25000", vm2.uiState.value.initialCapitalText)
         assertEquals(1, storage.data.first().pinnedScenarios.size)
 
-        vm2.applyPreset(CompoundInterestEngine.presets[2])
-        vm2.selectTab(AppTab.COMPARE)
-        assertEquals(AppTab.COMPARE, vm2.uiState.value.selectedTab)
+        vm2.onCustodyFeeChanged("0,20")
+        val vm3 = SimulatorViewModel(storage, repo, autoFetchBcbOnInit = false)
+        assertEquals("0,20", vm3.uiState.value.custodyFeeText)
+        assertEquals(0.20, vm3.uiState.value.result.input.custodyFeeAnnualPercent, 1e-6)
+
+        vm3.applyPreset(CompoundInterestEngine.presets[2])
+        vm3.selectTab(AppTab.COMPARE)
+        assertEquals(AppTab.COMPARE, vm3.uiState.value.selectedTab)
+    }
+
+    @Test
+    fun `form validator flags invalid capital, custody fee, and cdi multiplier bounds`() {
+        val invalidResult = SimulationFormValidator.validate(
+            initialCapitalText = "-100",
+            monthlyContributionText = "500",
+            annualRateText = "12",
+            monthsText = "24",
+            custodyFeeText = "25",
+            cdiMultiplierText = "0",
+            ipcaRealSpreadText = "6",
+            startDate = YearMonthValue(2026, 12),
+            dateRangeError = null,
+            investmentType = InvestmentType.CDB_CDI,
+            bcbRates = BcbRatesSnapshot(
+                selicAnnual = 14.25,
+                cdiAnnual = 14.15,
+                poupancaMonthly = 0.65,
+                ipca12mAnnual = 4.6,
+                referenceDate = "11/12/2026",
+                fetchedAtMillis = 100L
+            )
+        )
+
+        assertNotNull(invalidResult.capitalError)
+        assertNotNull(invalidResult.custodyFeeError)
+        assertNotNull(invalidResult.multiplierError)
+        assertNull(invalidResult.validatedInput)
     }
 }

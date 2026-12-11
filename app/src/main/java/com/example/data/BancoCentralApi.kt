@@ -1,10 +1,14 @@
 package com.example.data
 
+import com.simulajuros.shared.BcbRatesParser
+import com.simulajuros.shared.BcbRatesSnapshot
+import com.simulajuros.shared.BcbSgsConfig
+import com.simulajuros.shared.BcbSgsEntry as SharedBcbSgsEntry
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
-import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.supervisorScope
 import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.moshi.MoshiConverterFactory
@@ -16,16 +20,6 @@ import java.util.concurrent.TimeUnit
 data class BcbSgsEntry(
     val data: String,
     val valor: String
-)
-
-data class BcbRatesSnapshot(
-    val selicAnnual: Double,
-    val cdiAnnual: Double,
-    val poupancaMonthly: Double,
-    val ipca12mAnnual: Double,
-    val referenceDate: String,
-    val fetchedAtMillis: Long,
-    val isFromCache: Boolean = false
 )
 
 interface BcbSgsService {
@@ -41,67 +35,58 @@ interface BcbRatesRepository {
 }
 
 class NetworkBcbRatesRepository(
-    private val service: BcbSgsService = createDefaultService()
+    private val service: BcbSgsService = createService()
 ) : BcbRatesRepository {
 
-    override suspend fun fetchLatestRates(): Result<BcbRatesSnapshot> = runCatching {
-        coroutineScope {
-            val selicDeferred = async { service.getLatestEntries(SERIES_SELIC_META, 1) }
-            val cdiDeferred = async { service.getLatestEntries(SERIES_CDI_ANUAL, 1) }
-            val poupancaDeferred = async { service.getLatestEntries(SERIES_POUPANCA_NOVA, 1) }
-            val ipcaDeferred = async { service.getLatestEntries(SERIES_IPCA_MENSAL, 12) }
+    override suspend fun fetchLatestRates(): Result<BcbRatesSnapshot> {
+        return try {
+            val snapshot = supervisorScope {
+                val selicDeferred = async { safeSeriesCall { service.getLatestEntries(SERIES_SELIC_META, 1) } }
+                val cdiDeferred = async { safeSeriesCall { service.getLatestEntries(SERIES_CDI_ANUAL, 1) } }
+                val poupancaDeferred = async { safeSeriesCall { service.getLatestEntries(SERIES_POUPANCA_NOVA, 1) } }
+                val ipcaDeferred = async { safeSeriesCall { service.getLatestEntries(SERIES_IPCA_MENSAL, 12) } }
 
-            val selicList = selicDeferred.await()
-            val cdiList = cdiDeferred.await()
-            val poupancaList = poupancaDeferred.await()
-            val ipcaList = ipcaDeferred.await()
-
-            val selicEntry = selicList.lastOrNull()
-                ?: error("Série Selic (432) vazia no Banco Central")
-            val cdiEntry = cdiList.lastOrNull()
-                ?: error("Série CDI (4389) vazia no Banco Central")
-            val poupancaEntry = poupancaList.lastOrNull()
-                ?: error("Série Poupança (195) vazia no Banco Central")
-
-            val selic = selicEntry.valor.replace(",", ".").toDouble()
-            val cdi = cdiEntry.valor.replace(",", ".").toDouble()
-            val poupancaMonthly = poupancaEntry.valor.replace(",", ".").toDouble()
-
-            val ipca12m = if (ipcaList.isNotEmpty()) {
-                var factor = 1.0
-                ipcaList.forEach { entry ->
-                    val monthlyPct = entry.valor.replace(",", ".").toDoubleOrNull() ?: 0.0
-                    factor *= (1.0 + monthlyPct / 100.0)
-                }
-                (factor - 1.0) * 100.0
-            } else {
-                error("Série IPCA (433) vazia no Banco Central")
+                BcbRatesParser.buildSnapshot(
+                    selicList = selicDeferred.await()?.map { SharedBcbSgsEntry(it.data, it.valor) },
+                    cdiList = cdiDeferred.await()?.map { SharedBcbSgsEntry(it.data, it.valor) },
+                    poupancaList = poupancaDeferred.await()?.map { SharedBcbSgsEntry(it.data, it.valor) },
+                    ipcaList = ipcaDeferred.await()?.map { SharedBcbSgsEntry(it.data, it.valor) },
+                    fetchedAtMillis = System.currentTimeMillis()
+                )
             }
+            Result.success(snapshot)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
-            BcbRatesSnapshot(
-                selicAnnual = selic,
-                cdiAnnual = cdi,
-                poupancaMonthly = poupancaMonthly,
-                ipca12mAnnual = ipca12m,
-                referenceDate = cdiEntry.data.ifBlank { selicEntry.data },
-                fetchedAtMillis = System.currentTimeMillis(),
-                isFromCache = false
-            )
+    private suspend fun <T> safeSeriesCall(block: suspend () -> T): T? {
+        return try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 
     companion object {
-        const val SERIES_SELIC_META = 432
-        const val SERIES_CDI_ANUAL = 4389
-        const val SERIES_POUPANCA_NOVA = 195
-        const val SERIES_IPCA_MENSAL = 433
+        const val SERIES_SELIC_META = BcbSgsConfig.SERIES_SELIC_META
+        const val SERIES_CDI_ANUAL = BcbSgsConfig.SERIES_CDI_ANUAL
+        const val SERIES_POUPANCA_NOVA = BcbSgsConfig.SERIES_POUPANCA_NOVA
+        const val SERIES_IPCA_MENSAL = BcbSgsConfig.SERIES_IPCA_MENSAL
 
-        private const val BASE_URL = "https://api.bcb.gov.br/"
+        private const val BASE_URL = BcbSgsConfig.BASE_URL
 
-        fun createDefaultService(): BcbSgsService {
+        fun createService(
+            baseUrl: String = BASE_URL,
+            timeoutSeconds: Long = BcbSgsConfig.DEFAULT_TIMEOUT_SECONDS
+        ): BcbSgsService {
             val client = OkHttpClient.Builder()
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
+                .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+                .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     val req = chain.request().newBuilder()
                         .header("Accept", "application/json")
@@ -110,16 +95,17 @@ class NetworkBcbRatesRepository(
                 }
                 .build()
 
-            val moshi = Moshi.Builder()
-                .addLast(KotlinJsonAdapterFactory())
-                .build()
+            // Uses KSP-generated Moshi adapters exclusively (zero reflection for R8 safety)
+            val moshi = Moshi.Builder().build()
 
             return Retrofit.Builder()
-                .baseUrl(BASE_URL)
+                .baseUrl(baseUrl)
                 .client(client)
                 .addConverterFactory(MoshiConverterFactory.create(moshi))
                 .build()
                 .create(BcbSgsService::class.java)
         }
+
+        fun createDefaultService(): BcbSgsService = createService()
     }
 }

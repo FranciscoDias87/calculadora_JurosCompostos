@@ -29,8 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.data.BcbRatesSnapshot
-import com.example.domain.BrazilianFormatters
+import com.simulajuros.shared.BcbRatesSnapshot
+import com.simulajuros.shared.BrazilianFormatters
 import com.example.ui.BcbRatesStatus
 import com.example.ui.theme.JetBrainsMono
 
@@ -207,19 +207,23 @@ private fun BcbRatesContent(
         ) {
             BcbIndicatorChip(
                 label = "Selic",
-                value = "${BrazilianFormatters.percent2(snapshot.selicAnnual)} a.a."
+                value = snapshot.selicAnnual?.let { "${BrazilianFormatters.percent2(it)} a.a." } ?: "Indisp.",
+                date = snapshot.selicDate
             )
             BcbIndicatorChip(
                 label = "CDI",
-                value = "${BrazilianFormatters.percent2(snapshot.cdiAnnual)} a.a."
+                value = snapshot.cdiAnnual?.let { "${BrazilianFormatters.percent2(it)} a.a." } ?: "Indisp.",
+                date = snapshot.cdiDate
             )
             BcbIndicatorChip(
                 label = "IPCA 12m",
-                value = "${BrazilianFormatters.percent2(snapshot.ipca12mAnnual)} a.a."
+                value = snapshot.ipca12mAnnual?.let { "${BrazilianFormatters.percent2(it)} a.a." } ?: "Indisp.",
+                date = snapshot.ipcaDate
             )
             BcbIndicatorChip(
                 label = "Poupança",
-                value = "${BrazilianFormatters.percent2(snapshot.poupancaMonthly)} a.m."
+                value = snapshot.poupancaMonthly?.let { "${BrazilianFormatters.percent2(it)} a.m." } ?: "Indisp.",
+                date = snapshot.poupancaDate
             )
         }
     }
@@ -228,28 +232,40 @@ private fun BcbRatesContent(
 @Composable
 private fun BcbIndicatorChip(
     label: String,
-    value: String
+    value: String,
+    date: String = ""
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                fontFamily = JetBrainsMono
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = JetBrainsMono
+                )
+            }
+            if (date.isNotBlank()) {
+                Text(
+                    text = "Ref. $date",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                )
+            }
         }
     }
 }

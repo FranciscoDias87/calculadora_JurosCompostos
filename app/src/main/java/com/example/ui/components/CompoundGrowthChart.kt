@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,12 +34,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.BrazilianFormatters
-import com.example.domain.MonthlyBreakdown
-import com.example.domain.SimulationResult
+import com.simulajuros.shared.BrazilianFormatters
+import com.simulajuros.shared.MonthlyBreakdown
+import com.simulajuros.shared.SimulationResult
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
 import kotlin.math.roundToInt
@@ -88,6 +94,16 @@ fun CompoundGrowthChart(
                         color = labelColor
                     )
                 }
+                if (inspectedIndex != null) {
+                    TextButton(
+                        onClick = { onInspectIndex(null) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("chart_reset_inspection_button")
+                    ) {
+                        Text("Ver fim")
+                    }
+                }
             }
 
             // Live Scrubbed Tooltip Header
@@ -95,7 +111,11 @@ fun CompoundGrowthChart(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics(mergeDescendants = true) {
+                            liveRegion = LiveRegionMode.Polite
+                        }
                 ) {
                     Row(
                         modifier = Modifier
@@ -140,11 +160,18 @@ fun CompoundGrowthChart(
             val minValue = result.input.initialCapital.coerceAtMost(maxValue * 0.85)
             val valueRange = (maxValue - minValue).coerceAtLeast(1.0)
 
+            val chartA11yDescription = activeRow?.let { row ->
+                "Gráfico de evolução patrimonial de ${result.input.startDate.formatShort()} até ${result.input.endDate.formatShort()}. " +
+                    "Mês selecionado ${row.month} (${row.calendarLabel}): saldo ${BrazilianFormatters.currency(row.totalBalance)}, " +
+                    "investido ${BrazilianFormatters.currency(row.totalInvested)}, juros acumulados ${BrazilianFormatters.currency(row.accumulatedInterest)}."
+            } ?: "Gráfico de evolução patrimonial"
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(210.dp)
                     .padding(top = 4.dp)
+                    .semantics { contentDescription = chartA11yDescription }
             ) {
                 Canvas(
                     modifier = Modifier

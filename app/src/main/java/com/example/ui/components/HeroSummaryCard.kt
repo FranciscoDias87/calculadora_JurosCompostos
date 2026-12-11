@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,14 +35,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
-import com.example.domain.BrazilianFormatters
-import com.example.domain.SimulationResult
+import com.simulajuros.shared.BrazilianFormatters
+import com.simulajuros.shared.SimulationResult
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalFinanceColors
 
 @Composable
 fun HeroSummaryCard(
     result: SimulationResult,
+    hasValidationError: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val financeColors = LocalFinanceColors.current
@@ -87,6 +89,25 @@ fun HeroSummaryCard(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (hasValidationError || result.isEstimatedRateFallback) {
+                Surface(
+                    color = Color(0xFFFFB74D).copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (hasValidationError) {
+                            "Corrija os campos com erro para atualizar o cálculo"
+                        } else {
+                            "Taxa BCB indisponível no momento — exibindo referência temporária"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFFFE0B2),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,8 +173,13 @@ fun HeroSummaryCard(
                     color = Color.White.copy(alpha = 0.11f),
                     shape = RoundedCornerShape(10.dp)
                 ) {
+                    val rateLabel = if (result.input.custodyFeeAnnualPercent > 0.0) {
+                        "${BrazilianFormatters.percent2(result.effectiveAnnualRatePercent)} a.a. líq. (${BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)} a.m.)"
+                    } else {
+                        "${BrazilianFormatters.percent2(result.input.annualRatePercent)} a.a. (${BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)} a.m.)"
+                    }
                     Text(
-                        text = "${BrazilianFormatters.percent2(result.input.annualRatePercent)} a.a. (${BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)} a.m.)",
+                        text = rateLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = financeColors.heroOnSurface.copy(alpha = 0.94f),
                         modifier = Modifier
@@ -183,55 +209,84 @@ fun HeroSummaryCard(
                 )
             }
 
-            // Net after IR + Real Return strip
+            // Net after IR + Real Return + Passive Monthly Income strip
+            val monthlyPassiveAtMaturity = result.finalAmount * result.equivalentMonthlyRate
             Surface(
                 color = Color.Black.copy(alpha = 0.22f),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = if (result.incomeTaxRatePercent == 0.0) {
-                                "Líquido (Isento de IR)"
-                            } else {
-                                "Líquido est. (IR ${BrazilianFormatters.percent1(result.incomeTaxRatePercent)} s/ juros)"
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = financeColors.heroOnSurface.copy(alpha = 0.78f)
-                        )
-                        Text(
-                            text = BrazilianFormatters.currency(result.netFinalAmount),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontFamily = JetBrainsMono,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = Color(0xFF8CF2CB)
-                        )
-                    }
-
-                    result.realAnnualReturnPercent?.let { realPct ->
-                        Column(horizontalAlignment = Alignment.End) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
                             Text(
-                                text = "Acima do IPCA",
+                                text = if (result.incomeTaxRatePercent == 0.0) {
+                                    "Líquido (Isento de IR)"
+                                } else {
+                                    "Líquido est. (IR ${BrazilianFormatters.percent1(result.incomeTaxRatePercent)} s/ juros)"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = financeColors.heroOnSurface.copy(alpha = 0.78f)
                             )
                             Text(
-                                text = "${if (realPct >= 0) "+" else ""}${BrazilianFormatters.percent2(realPct)} a.a.",
-                                style = MaterialTheme.typography.labelLarge.copy(
+                                text = BrazilianFormatters.currency(result.netFinalAmount),
+                                style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = if (realPct >= 0) financeColors.heroAccent else Color(0xFFFFB4AB)
+                                color = Color(0xFF8CF2CB)
                             )
                         }
+
+                        result.realAnnualReturnPercent?.let { realPct ->
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "Acima do IPCA",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    text = "${if (realPct >= 0) "+" else ""}${BrazilianFormatters.percent2(realPct)} a.a.",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (realPct >= 0) financeColors.heroAccent else Color(0xFFFFB4AB)
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Renda passiva est. no fim",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                        )
+                        Text(
+                            text = "${BrazilianFormatters.currency(monthlyPassiveAtMaturity)}/mês",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = financeColors.heroOnSurface,
+                            modifier = Modifier.testTag("hero_passive_income_text")
+                        )
                     }
                 }
             }
