@@ -193,10 +193,9 @@ fun CompareScreen(
                                 }
 
                                 Text(
-                                    text = "Inicial ${BrazilianFormatters.currency(scenario.result.input.initialCapital)} · " +
-                                        "Aporte ${BrazilianFormatters.currency(scenario.result.input.monthlyContribution)}/mês · " +
-                                        "${BrazilianFormatters.percent2(scenario.result.input.annualRatePercent)} a.a. · " +
-                                        "${scenario.result.input.months}m",
+                                    text = "${scenario.result.input.startDate.formatShort()} → ${scenario.result.input.endDate.formatShort()} · " +
+                                        "Inicial ${BrazilianFormatters.currency(scenario.result.input.initialCapital)} · " +
+                                        "Aporte ${BrazilianFormatters.currency(scenario.result.input.monthlyContribution)}/mês",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -218,19 +217,19 @@ fun CompareScreen(
                                     }
                                     Column {
                                         Text(
-                                            text = "Juros",
+                                            text = if (scenario.result.incomeTaxRatePercent == 0.0) "Líquido (Isento)" else "Líquido est.",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = BrazilianFormatters.currency(scenario.result.totalInterest),
+                                            text = BrazilianFormatters.currency(scenario.result.netFinalAmount),
                                             style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMono),
                                             color = financeColors.chartInterest
                                         )
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = "Montante Final",
+                                            text = "Bruto Final",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )

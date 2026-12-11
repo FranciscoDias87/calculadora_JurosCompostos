@@ -221,28 +221,28 @@ fun ScheduleScreen(
                                     text = stringResource(R.string.table_col_month),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(0.55f)
+                                    modifier = Modifier.weight(0.75f)
                                 )
                                 Text(
                                     text = stringResource(R.string.table_col_invested),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.End,
-                                    modifier = Modifier.weight(1.1f)
+                                    modifier = Modifier.weight(1.05f)
                                 )
                                 Text(
                                     text = stringResource(R.string.table_col_interest),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.End,
-                                    modifier = Modifier.weight(1.05f)
+                                    modifier = Modifier.weight(1.0f)
                                 )
                                 Text(
                                     text = stringResource(R.string.table_col_balance),
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.End,
-                                    modifier = Modifier.weight(1.15f)
+                                    modifier = Modifier.weight(1.1f)
                                 )
                             }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -282,15 +282,23 @@ private fun ScheduleTableRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = row.month.toString(),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(0.55f)
-            )
+            Column(modifier = Modifier.weight(0.75f)) {
+                Text(
+                    text = row.month.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = row.calendarLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = BrazilianFormatters.currency(row.totalInvested),
                 style = MaterialTheme.typography.labelSmall,
@@ -298,7 +306,7 @@ private fun ScheduleTableRow(
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1.1f)
+                modifier = Modifier.weight(1.05f)
             )
             Text(
                 text = "+${BrazilianFormatters.currency(row.monthlyInterest)}",
@@ -307,7 +315,7 @@ private fun ScheduleTableRow(
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1.05f)
+                modifier = Modifier.weight(1.0f)
             )
             Text(
                 text = BrazilianFormatters.currency(row.totalBalance),
@@ -316,7 +324,7 @@ private fun ScheduleTableRow(
                 textAlign = TextAlign.End,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1.15f)
+                modifier = Modifier.weight(1.1f)
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

@@ -1,9 +1,14 @@
 package com.example
 
+import com.example.data.BcbRatesRepository
+import com.example.data.BcbRatesSnapshot
 import com.example.data.InMemorySimulatorStorage
 import com.example.data.ThemeMode
 import com.example.domain.CompoundInterestEngine
+import com.example.domain.InvestmentType
+import com.example.domain.YearMonthValue
 import com.example.ui.AppTab
+import com.example.ui.BcbRatesStatus
 import com.example.ui.SimulatorViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +24,19 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+
+private class FakeBcbRepository(
+    private val snapshot: BcbRatesSnapshot = BcbRatesSnapshot(
+        selicAnnual = 14.25,
+        cdiAnnual = 14.15,
+        poupancaMonthly = 0.65,
+        ipca12mAnnual = 4.6,
+        referenceDate = "11/12/2026",
+        fetchedAtMillis = 100L
+    )
+) : BcbRatesRepository {
+    override suspend fun fetchLatestRates(): Result<BcbRatesSnapshot> = Result.success(snapshot)
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SimulatorViewModelTest {
@@ -36,55 +54,62 @@ class SimulatorViewModelTest {
     }
 
     @Test
-    fun `changing inputs recalculates simulation and validates errors`() {
-        val vm = SimulatorViewModel(InMemorySimulatorStorage())
-        vm.onInitialCapitalChanged("10000")
-        vm.onMonthlyContributionChanged("1000")
-        vm.onAnnualRateChanged("10")
-        vm.onMonthsChanged("12")
+    fun `fetches BCB rates and updates selected investment product rate`() {
+        val vm = SimulatorViewModel(
+            storage = InMemorySimulatorStorage(),
+            bcbRepository = FakeBcbRepository(),
+            autoFetchBcbOnInit = true
+        )
 
-        val state = vm.uiState.value
-        assertNull(state.capitalError)
-        assertNull(state.contributionError)
-        assertNull(state.rateError)
-        assertNull(state.monthsError)
-        assertEquals(22000.0, state.result.totalInvested, 1e-6)
-        assertTrue(state.result.finalAmount > 22000.0)
+        assertTrue(vm.uiState.value.bcbRatesStatus is BcbRatesStatus.Ready)
+        assertEquals(14.15, vm.uiState.value.result.input.annualRatePercent, 1e-6)
 
-        vm.onMonthsChanged("0")
-        assertNotNull(vm.uiState.value.monthsError)
+        vm.selectInvestmentType(InvestmentType.TESOURO_SELIC)
+        assertEquals(14.25, vm.uiState.value.result.input.annualRatePercent, 1e-6)
+
+        vm.selectInvestmentType(InvestmentType.LCI_LCA)
+        vm.onCdiMultiplierChanged("90")
+        assertEquals(14.15 * 0.90, vm.uiState.value.result.input.annualRatePercent, 1e-6)
+        assertEquals(0.0, vm.uiState.value.result.incomeTaxRatePercent, 1e-6)
     }
 
     @Test
-    fun `pinning scenarios persists to storage with descriptive labels`() = runTest {
-        val storage = InMemorySimulatorStorage()
-        val vm = SimulatorViewModel(storage)
+    fun `start and end YearMonth updates months count and validates ordering`() {
+        val vm = SimulatorViewModel(
+            storage = InMemorySimulatorStorage(),
+            bcbRepository = FakeBcbRepository(),
+            autoFetchBcbOnInit = false
+        )
 
-        assertTrue(vm.pinCurrentScenario())
-        assertEquals(1, vm.uiState.value.pinnedScenarios.size)
-        assertTrue(vm.uiState.value.pinnedScenarios.first().label.contains("a.a."))
+        vm.onStartDateChanged(YearMonthValue(2027, 1))
+        vm.onEndDateChanged(YearMonthValue(2029, 7))
 
-        vm.applyPreset(CompoundInterestEngine.presets[2])
-        assertEquals(240, vm.uiState.value.result.input.months)
-        assertTrue(vm.pinCurrentScenario())
-        assertEquals(2, vm.uiState.value.pinnedScenarios.size)
-        assertEquals(2, storage.data.first().pinnedScenarios.size)
+        assertNull(vm.uiState.value.dateRangeError)
+        assertEquals(30, vm.uiState.value.result.input.months)
+        assertEquals("30", vm.uiState.value.monthsText)
 
-        vm.selectTab(AppTab.COMPARE)
-        assertEquals(AppTab.COMPARE, vm.uiState.value.selectedTab)
+        // End before start sets validation error
+        vm.onEndDateChanged(YearMonthValue(2026, 6))
+        assertNotNull(vm.uiState.value.dateRangeError)
     }
 
     @Test
-    fun `theme mode and inputs persist across viewmodel recreation`() = runTest {
+    fun `pinning scenarios and theme persist across viewmodel recreation`() = runTest {
         val storage = InMemorySimulatorStorage()
-        val vm1 = SimulatorViewModel(storage)
+        val repo = FakeBcbRepository()
+        val vm1 = SimulatorViewModel(storage, repo, autoFetchBcbOnInit = true)
+
         vm1.setThemeMode(ThemeMode.DARK)
         vm1.onInitialCapitalChanged("25000")
-        vm1.onAnnualRateChanged("14")
+        assertTrue(vm1.pinCurrentScenario())
 
-        val vm2 = SimulatorViewModel(storage)
+        val vm2 = SimulatorViewModel(storage, repo, autoFetchBcbOnInit = false)
         assertEquals(ThemeMode.DARK, vm2.uiState.value.themeMode)
         assertEquals("25000", vm2.uiState.value.initialCapitalText)
-        assertEquals("14", vm2.uiState.value.annualRateText)
+        assertEquals(1, storage.data.first().pinnedScenarios.size)
+
+        vm2.applyPreset(CompoundInterestEngine.presets[2])
+        vm2.selectTab(AppTab.COMPARE)
+        assertEquals(AppTab.COMPARE, vm2.uiState.value.selectedTab)
     }
 }

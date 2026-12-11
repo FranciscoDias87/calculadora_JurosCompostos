@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,7 +66,6 @@ fun HeroSummaryCard(
             .animateContentSize()
             .testTag("hero_summary_card")
     ) {
-        // Subtle geometric background rings
         Canvas(modifier = Modifier.matchParentSize()) {
             val circleColor = Color.White.copy(alpha = 0.06f)
             drawCircle(
@@ -88,18 +85,28 @@ fun HeroSummaryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.hero_final_amount_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = financeColors.heroOnSurface.copy(alpha = 0.82f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${result.input.investmentType.displayName} · ${result.input.startDate.formatShort()} → ${result.input.endDate.formatShort()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = financeColors.heroOnSurface.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.hero_final_amount_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = financeColors.heroOnSurface.copy(alpha = 0.72f)
+                    )
+                }
+
                 Surface(
                     color = financeColors.heroAccent.copy(alpha = 0.18f),
                     shape = RoundedCornerShape(50)
@@ -136,21 +143,24 @@ fun HeroSummaryCard(
                 modifier = Modifier.testTag("hero_final_amount_text")
             )
 
-            Surface(
-                color = Color.White.copy(alpha = 0.11f),
-                shape = RoundedCornerShape(10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(
-                        R.string.hero_monthly_rate_format,
-                        BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)
-                    ),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
-                    color = financeColors.heroOnSurface.copy(alpha = 0.94f),
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("hero_monthly_rate_text")
-                )
+                Surface(
+                    color = Color.White.copy(alpha = 0.11f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "${BrazilianFormatters.percent2(result.input.annualRatePercent)} a.a. (${BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)} a.m.)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = financeColors.heroOnSurface.copy(alpha = 0.94f),
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .testTag("hero_monthly_rate_text")
+                    )
+                }
             }
 
             Row(
@@ -171,6 +181,59 @@ fun HeroSummaryCard(
                     textColor = financeColors.heroOnSurface,
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Net after IR + Real Return strip
+            Surface(
+                color = Color.Black.copy(alpha = 0.22f),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = if (result.incomeTaxRatePercent == 0.0) {
+                                "Líquido (Isento de IR)"
+                            } else {
+                                "Líquido est. (IR ${BrazilianFormatters.percent1(result.incomeTaxRatePercent)} s/ juros)"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                        )
+                        Text(
+                            text = BrazilianFormatters.currency(result.netFinalAmount),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = Color(0xFF8CF2CB)
+                        )
+                    }
+
+                    result.realAnnualReturnPercent?.let { realPct ->
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Acima do IPCA",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                            )
+                            Text(
+                                text = "${if (realPct >= 0) "+" else ""}${BrazilianFormatters.percent2(realPct)} a.a.",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = JetBrainsMono,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (realPct >= 0) financeColors.heroAccent else Color(0xFFFFB4AB)
+                            )
+                        }
+                    }
+                }
             }
 
             // Stacked composition bar
@@ -223,7 +286,7 @@ fun HeroSummaryCard(
                     )
                     LegendDotLabel(
                         color = financeColors.heroAccent,
-                        text = "Juros (${((interestFraction) * 100).toInt()}%)",
+                        text = "Juros (${(interestFraction * 100).toInt()}%)",
                         textColor = financeColors.heroOnSurface.copy(alpha = 0.78f)
                     )
                 }

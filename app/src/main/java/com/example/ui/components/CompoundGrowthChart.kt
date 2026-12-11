@@ -106,7 +106,7 @@ fun CompoundGrowthChart(
                     ) {
                         Column {
                             Text(
-                                text = "Mês ${activeRow.month}",
+                                text = "Mês ${activeRow.month} · ${activeRow.calendarLabel}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = labelColor
                             )
@@ -331,7 +331,7 @@ fun CompoundGrowthChart(
                     )
                 }
                 Text(
-                    text = "Mês 1 → ${result.input.months}",
+                    text = "${result.input.startDate.formatShort()} → ${result.input.endDate.formatShort()}",
                     style = MaterialTheme.typography.labelSmall,
                     color = labelColor
                 )

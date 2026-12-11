@@ -235,6 +235,13 @@ fun SimulaJurosApp(
                 when (uiState.selectedTab) {
                     AppTab.SIMULATOR -> SimulatorScreen(
                         uiState = uiState,
+                        onRefreshBcb = viewModel::refreshBcbRates,
+                        onSelectInvestmentType = viewModel::selectInvestmentType,
+                        onCdiMultiplierChange = viewModel::onCdiMultiplierChanged,
+                        onIpcaSpreadChange = viewModel::onIpcaSpreadChanged,
+                        onSelectPeriodMode = viewModel::selectPeriodInputMode,
+                        onStartDateChange = viewModel::onStartDateChanged,
+                        onEndDateChange = viewModel::onEndDateChanged,
                         onInitialCapitalChange = viewModel::onInitialCapitalChanged,
                         onMonthlyContributionChange = viewModel::onMonthlyContributionChanged,
                         onAnnualRateChange = viewModel::onAnnualRateChanged,
