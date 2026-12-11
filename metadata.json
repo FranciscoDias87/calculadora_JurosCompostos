@@ -1,0 +1,6 @@
+{
+  "name": "Simula Juros",
+  "description": "Simulador de juros compostos com conversão de taxa anual para mensal equivalente, gráfico interativo e tabela mês a mês.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

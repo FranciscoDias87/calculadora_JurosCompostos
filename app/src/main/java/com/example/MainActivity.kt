@@ -1,0 +1,319 @@
+package com.example
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CompareArrows
+import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.TableChart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.domain.CompoundInterestEngine
+import com.example.ui.AppTab
+import com.example.ui.SimulatorViewModel
+import com.example.ui.screens.CompareScreen
+import com.example.ui.screens.ScheduleScreen
+import com.example.ui.screens.SimulatorScreen
+import com.example.ui.theme.SimulaJurosTheme
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            SimulaJurosTheme {
+                SimulaJurosApp()
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SimulaJurosApp(
+    viewModel: SimulatorViewModel = viewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+    val pinnedMessage = stringResource(R.string.scenario_pinned_toast)
+
+    // Handle back press on secondary tabs to return smoothly to Simulator
+    BackHandler(enabled = uiState.selectedTab != AppTab.SIMULATOR) {
+        viewModel.selectTab(AppTab.SIMULATOR)
+    }
+
+    val onPinScenario = {
+        val added = viewModel.pinCurrentScenario()
+        coroutineScope.launch {
+            snackbarHostState.showSnackbar(
+                if (added) pinnedMessage else "Este cenário já está na comparação"
+            )
+        }
+        Unit
+    }
+
+    val onShareSummary = {
+        sharePlainText(
+            context = context,
+            title = context.getString(R.string.share_chooser_title),
+            content = CompoundInterestEngine.formatShareSummary(uiState.result)
+        )
+    }
+
+    val onShareCsv = {
+        sharePlainText(
+            context = context,
+            title = context.getString(R.string.export_csv),
+            content = CompoundInterestEngine.formatCsv(uiState.result)
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useNavRail = maxWidth >= 840.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            )
+                            Text(
+                                text = stringResource(R.string.subtitle_app),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { viewModel.resetToDefault() },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("action_reset_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.RestartAlt,
+                                contentDescription = stringResource(R.string.action_reset)
+                            )
+                        }
+                        IconButton(
+                            onClick = { viewModel.setInfoDialogVisible(true) },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("action_info_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = stringResource(R.string.action_info)
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background
+                    )
+                )
+            },
+            bottomBar = {
+                if (!useNavRail) {
+                    NavigationBar {
+                        AppTab.entries.forEach { tab ->
+                            val selected = uiState.selectedTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                icon = {
+                                    TabIcon(
+                                        tab = tab,
+                                        selected = selected,
+                                        pinnedCount = uiState.pinnedScenarios.size
+                                    )
+                                },
+                                label = { Text(tabLabel(tab)) },
+                                modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useNavRail) {
+                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        AppTab.entries.forEach { tab ->
+                            val selected = uiState.selectedTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(tab) },
+                                icon = {
+                                    TabIcon(
+                                        tab = tab,
+                                        selected = selected,
+                                        pinnedCount = uiState.pinnedScenarios.size
+                                    )
+                                },
+                                label = { Text(tabLabel(tab)) },
+                                modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+
+                when (uiState.selectedTab) {
+                    AppTab.SIMULATOR -> SimulatorScreen(
+                        uiState = uiState,
+                        onInitialCapitalChange = viewModel::onInitialCapitalChanged,
+                        onMonthlyContributionChange = viewModel::onMonthlyContributionChanged,
+                        onAnnualRateChange = viewModel::onAnnualRateChanged,
+                        onMonthsChange = viewModel::onMonthsChanged,
+                        onQuickMonthsSelect = viewModel::selectMonthsQuick,
+                        onAdjustRate = viewModel::adjustAnnualRate,
+                        onApplyPreset = viewModel::applyPreset,
+                        onInspectMonth = viewModel::inspectMonth,
+                        onPinScenario = onPinScenario,
+                        onShareSummary = onShareSummary,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    AppTab.SCHEDULE -> ScheduleScreen(
+                        result = uiState.result,
+                        showAnnualMilestonesOnly = uiState.showAnnualMilestonesOnly,
+                        onToggleAnnualMilestones = viewModel::toggleAnnualMilestonesOnly,
+                        onShareCsv = onShareCsv,
+                        onShareSummary = onShareSummary,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    AppTab.COMPARE -> CompareScreen(
+                        scenarios = uiState.pinnedScenarios,
+                        onPinCurrent = onPinScenario,
+                        onLoadScenario = viewModel::loadPinnedScenario,
+                        onRemoveScenario = viewModel::removePinnedScenario,
+                        onClearAll = viewModel::clearPinnedScenarios,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    if (uiState.showInfoDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.setInfoDialogVisible(false) },
+            title = { Text(stringResource(R.string.info_dialog_title)) },
+            text = {
+                Text(
+                    text = stringResource(R.string.info_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.setInfoDialogVisible(false) },
+                    modifier = Modifier.testTag("info_dialog_close_button")
+                ) {
+                    Text(stringResource(R.string.dialog_close))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun tabLabel(tab: AppTab): String {
+    return when (tab) {
+        AppTab.SIMULATOR -> stringResource(R.string.nav_simulator)
+        AppTab.SCHEDULE -> stringResource(R.string.nav_schedule)
+        AppTab.COMPARE -> stringResource(R.string.nav_compare)
+    }
+}
+
+@Composable
+private fun TabIcon(tab: AppTab, selected: Boolean, pinnedCount: Int) {
+    val icon = when (tab) {
+        AppTab.SIMULATOR -> if (selected) Icons.Filled.Calculate else Icons.Outlined.Calculate
+        AppTab.SCHEDULE -> if (selected) Icons.Filled.TableChart else Icons.Outlined.TableChart
+        AppTab.COMPARE -> if (selected) Icons.Filled.CompareArrows else Icons.Outlined.CompareArrows
+    }
+
+    if (tab == AppTab.COMPARE && pinnedCount > 0) {
+        BadgedBox(
+            badge = {
+                Badge { Text(pinnedCount.toString()) }
+            }
+        ) {
+            Icon(imageVector = icon, contentDescription = null)
+        }
+    } else {
+        Icon(imageVector = icon, contentDescription = null)
+    }
+}
+
+private fun sharePlainText(context: Context, title: String, content: String) {
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, content)
+    }
+    val chooser = Intent.createChooser(sendIntent, title)
+    context.startActivity(chooser)
+}

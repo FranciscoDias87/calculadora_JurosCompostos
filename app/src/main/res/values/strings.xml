@@ -1,0 +1,56 @@
+<resources>
+    <string name="app_name">Simula Juros</string>
+    <string name="nav_simulator">Simulador</string>
+    <string name="nav_schedule">Tabela</string>
+    <string name="nav_compare">Comparar</string>
+
+    <string name="subtitle_app">Juros Compostos</string>
+    <string name="action_share">Compartilhar simulação</string>
+    <string name="action_info">Sobre e privacidade</string>
+    <string name="action_pin_scenario">Fixar para comparar</string>
+    <string name="action_reset">Restaurar padrão</string>
+
+    <string name="hero_final_amount_label">Montante Final</string>
+    <string name="hero_monthly_rate_format">Taxa mensal equivalente: %s a.m.</string>
+    <string name="label_total_invested">Total Investido</string>
+    <string name="label_total_interest">Total em Juros</string>
+    <string name="label_initial_capital">Valor Inicial</string>
+    <string name="label_monthly_contribution">Aporte Mensal</string>
+    <string name="label_annual_rate">Taxa Anual</string>
+    <string name="label_months">Tempo Total</string>
+    <string name="label_return_pct">Rentabilidade</string>
+
+    <string name="input_initial_capital">Valor inicial (R$)</string>
+    <string name="input_monthly_contribution">Aporte mensal (R$)</string>
+    <string name="input_annual_rate">Taxa de juros ANUAL (%)</string>
+    <string name="input_months">Tempo total (meses)</string>
+
+    <string name="section_presets">Cenários rápidos</string>
+    <string name="section_parameters">Parâmetros da simulação</string>
+    <string name="section_chart">Evolução patrimonial</string>
+    <string name="section_composition">Composição do montante</string>
+
+    <string name="table_col_month">Mês</string>
+    <string name="table_col_invested">Investido</string>
+    <string name="table_col_interest">Juros no Mês</string>
+    <string name="table_col_balance">Saldo Total</string>
+    <string name="filter_all_months">Todos os meses</string>
+    <string name="filter_annual_milestones">Marcos anuais</string>
+    <string name="export_csv">Exportar CSV</string>
+    <string name="export_summary">Enviar resumo</string>
+
+    <string name="compare_empty_title">Nenhum cenário salvo ainda</string>
+    <string name="compare_empty_subtitle">Fixe simulações na aba Simulador para comparar taxas, aportes e prazos lado a lado.</string>
+    <string name="compare_add_current">Fixar simulação atual</string>
+    <string name="compare_clear_all">Limpar</string>
+
+    <string name="info_dialog_title">Sobre o Simula Juros</string>
+    <string name="info_dialog_body">Este aplicativo utiliza a conversão exata de taxa anual para mensal equivalente: (1 + i_anual)^(1/12) - 1, com capitalização mensal composta.\n\nPrivacidade: Todos os cálculos ocorrem localmente no seu dispositivo. Nenhum dado pessoal ou financeiro é coletado, armazenado em servidores ou compartilhado.\n\nAviso: Os resultados têm caráter exclusivamente educativo e matemático, não constituindo recomendação de investimento.</string>
+    <string name="dialog_close">Entendi</string>
+
+    <string name="error_negative_value">Informe um valor maior ou igual a zero.</string>
+    <string name="error_invalid_months">Informe um prazo entre 1 e 600 meses.</string>
+    <string name="error_invalid_rate">Informe uma taxa entre 0% e 500% ao ano.</string>
+    <string name="scenario_pinned_toast">Cenário adicionado à comparação</string>
+    <string name="share_chooser_title">Compartilhar simulação</string>
+</resources>

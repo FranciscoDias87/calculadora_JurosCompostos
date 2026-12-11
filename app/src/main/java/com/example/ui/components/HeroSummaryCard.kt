@@ -1,0 +1,306 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.domain.BrazilianFormatters
+import com.example.domain.SimulationResult
+import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.LocalFinanceColors
+
+@Composable
+fun HeroSummaryCard(
+    result: SimulationResult,
+    modifier: Modifier = Modifier
+) {
+    val financeColors = LocalFinanceColors.current
+    val gradient = Brush.linearGradient(
+        colors = listOf(financeColors.heroStart, financeColors.heroEnd)
+    )
+
+    val initialFraction = if (result.finalAmount > 0.0) {
+        (result.input.initialCapital / result.finalAmount).toFloat().coerceIn(0f, 1f)
+    } else 0f
+    val contribTotal = (result.totalInvested - result.input.initialCapital).coerceAtLeast(0.0)
+    val contribFraction = if (result.finalAmount > 0.0) {
+        (contribTotal / result.finalAmount).toFloat().coerceIn(0f, 1f - initialFraction)
+    } else 0f
+    val interestFraction = (1f - initialFraction - contribFraction).coerceAtLeast(0f)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(gradient)
+            .animateContentSize()
+            .testTag("hero_summary_card")
+    ) {
+        // Subtle geometric background rings
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val circleColor = Color.White.copy(alpha = 0.06f)
+            drawCircle(
+                color = circleColor,
+                radius = size.minDimension * 0.65f,
+                center = Offset(size.width * 0.92f, size.height * 0.15f),
+                style = Stroke(width = 2.dp.toPx())
+            )
+            drawCircle(
+                color = circleColor,
+                radius = size.minDimension * 0.42f,
+                center = Offset(size.width * 0.92f, size.height * 0.15f)
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.hero_final_amount_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = financeColors.heroOnSurface.copy(alpha = 0.82f)
+                )
+                Surface(
+                    color = financeColors.heroAccent.copy(alpha = 0.18f),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                            contentDescription = null,
+                            tint = financeColors.heroAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "+${BrazilianFormatters.percent2(result.returnOnInvestedPercent)}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = financeColors.heroAccent
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = BrazilianFormatters.currency(result.finalAmount),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = financeColors.heroOnSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("hero_final_amount_text")
+            )
+
+            Surface(
+                color = Color.White.copy(alpha = 0.11f),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = stringResource(
+                        R.string.hero_monthly_rate_format,
+                        BrazilianFormatters.percent4(result.equivalentMonthlyRate * 100.0)
+                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
+                    color = financeColors.heroOnSurface.copy(alpha = 0.94f),
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("hero_monthly_rate_text")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HeroMetricPill(
+                    label = stringResource(R.string.label_total_invested),
+                    value = BrazilianFormatters.currency(result.totalInvested),
+                    dotColor = Color(0xFF7BE5BE),
+                    textColor = financeColors.heroOnSurface,
+                    modifier = Modifier.weight(1f)
+                )
+                HeroMetricPill(
+                    label = stringResource(R.string.label_total_interest),
+                    value = BrazilianFormatters.currency(result.totalInterest),
+                    dotColor = financeColors.heroAccent,
+                    textColor = financeColors.heroOnSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Stacked composition bar
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color.White.copy(alpha = 0.15f))
+                ) {
+                    if (initialFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(initialFraction)
+                                .fillMaxSize()
+                                .background(Color(0xFFA7F3D0))
+                        )
+                    }
+                    if (contribFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(contribFraction)
+                                .fillMaxSize()
+                                .background(Color(0xFF4AD2A1))
+                        )
+                    }
+                    if (interestFraction > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .weight(interestFraction)
+                                .fillMaxSize()
+                                .background(financeColors.heroAccent)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    LegendDotLabel(
+                        color = Color(0xFFA7F3D0),
+                        text = "Inicial",
+                        textColor = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                    )
+                    LegendDotLabel(
+                        color = Color(0xFF4AD2A1),
+                        text = "Aportes",
+                        textColor = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                    )
+                    LegendDotLabel(
+                        color = financeColors.heroAccent,
+                        text = "Juros (${((interestFraction) * 100).toInt()}%)",
+                        textColor = financeColors.heroOnSurface.copy(alpha = 0.78f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetricPill(
+    label: String,
+    value: String,
+    dotColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = Color.Black.copy(alpha = 0.18f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = textColor.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = JetBrainsMono,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = textColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun LegendDotLabel(
+    color: Color,
+    text: String,
+    textColor: Color
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium,
+            color = textColor
+        )
+    }
+}
